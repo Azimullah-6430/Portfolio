@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Azimullah A | Portfolio</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%235c4033'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='Georgia,serif' font-style='italic' font-size='38' fill='%23f2edf7'%3EA%3C/text%3E%3C/svg%3E">
   <meta name="description" content="Portfolio of Azimullah A — Information Technology student specializing in full-stack web development, Agentic AI, and OCR.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -425,6 +426,21 @@
     .lightbox.open { display: flex; }
     .lightbox img { max-width: 92vw; max-height: 88vh; border-radius: 12px; border: 1px solid var(--silver); }
 
+    /* Seamless Skeleton Loader (first visit before cache) */
+    .skel {
+      position: relative; overflow: hidden; border-radius: 10px;
+      background: var(--lav);
+    }
+    .skel::after {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.45) 50%, transparent 100%);
+      transform: translateX(-100%); animation: shimmer 1.25s infinite;
+    }
+    [data-theme="dark"] .skel::after {
+      background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.08) 50%, transparent 100%);
+    }
+    @keyframes shimmer { to { transform: translateX(100%); } }
+
     /* Responsive: Desktop -> Laptop -> Tablet -> Mobile */
     @media (max-width: 1024px) {
       .grid-4 { grid-template-columns: repeat(2, 1fr); }
@@ -516,7 +532,26 @@
     </nav>
   </header>
 
-  <main id="app"><section class="hero"><div class="wrap"><p>Loading portfolio…</p></div></section></main>
+  <main id="app">
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <div class="skel" style="width:190px;height:28px;border-radius:999px;margin-bottom:20px"></div>
+          <div class="skel" style="width:72%;height:56px;margin-bottom:16px"></div>
+          <div class="skel" style="width:88%;height:26px;margin-bottom:14px"></div>
+          <div class="skel" style="width:94%;height:18px;margin-bottom:8px"></div>
+          <div class="skel" style="width:78%;height:18px;margin-bottom:28px"></div>
+          <div style="display:flex;gap:12px">
+            <div class="skel" style="width:154px;height:44px"></div>
+            <div class="skel" style="width:166px;height:44px"></div>
+          </div>
+        </div>
+        <div class="portrait-wrap">
+          <div class="skel" style="width:100%;aspect-ratio:4/5;border-radius:16px"></div>
+        </div>
+      </div>
+    </section>
+  </main>
 
   <footer>
     <div class="wrap foot-inner">
@@ -1122,27 +1157,43 @@
     window.openLightbox = (src) => { $('#lightbox-img').src = src; $('#lightbox').classList.add('open'); };
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') $('#lightbox').classList.remove('open'); });
 
+    const CACHE_KEY = 'pf-data-v1';
+    const applyData = (d) => {
+      DATA = d;
+      const s = d.site || {};
+      const name = s.name || 'Azimullah A';
+      $('#b-mark').textContent = name[0].toUpperCase();
+      $('#b-name').textContent = name;
+      document.title = `${name} | Portfolio`;
+      $('#foot-copy').innerHTML = `&copy; ${new Date().getFullYear()} ${e(s.footer || name)}.`;
+      $('#foot-links').innerHTML = [
+        `<a href="#/about">About</a>`,
+        `<a href="#/projects">Projects</a>`,
+        `<a href="#/skills">Skills</a>`,
+        `<a href="#/experience">Experience</a>`,
+        `<a href="#/contact">Contact</a>`,
+      ].join('');
+      route();
+    };
+
+    // Instant render from localStorage cache (0ms repeat visits)
+    let cachedRaw = null;
+    if (!preview) {
+      try {
+        cachedRaw = localStorage.getItem(CACHE_KEY);
+        if (cachedRaw) applyData(JSON.parse(cachedRaw));
+      } catch {}
+    }
+
+    // Background stale-while-revalidate refresh
     fetch('/api/portfolio' + preview)
-      .then((r) => { if (!r.ok) throw Error(); return r.json(); })
-      .then((d) => {
-        DATA = d;
-        const s = d.site || {};
-        const name = s.name || 'Azimullah A';
-        $('#b-mark').textContent = name[0].toUpperCase();
-        $('#b-name').textContent = name;
-        document.title = `${name} | Portfolio`;
-        $('#foot-copy').innerHTML = `&copy; ${new Date().getFullYear()} ${e(s.footer || name)}.`;
-        $('#foot-links').innerHTML = [
-          `<a href="#/about">About</a>`,
-          `<a href="#/projects">Projects</a>`,
-          `<a href="#/skills">Skills</a>`,
-          `<a href="#/experience">Experience</a>`,
-          `<a href="#/contact">Contact</a>`,
-        ].join('');
-        route();
+      .then((r) => { if (!r.ok) throw Error(); return r.text(); })
+      .then((raw) => {
+        if (!preview) try { localStorage.setItem(CACHE_KEY, raw); } catch {}
+        if (raw !== cachedRaw) applyData(JSON.parse(raw));
       })
       .catch(() => {
-        $('#app').innerHTML = '<section class="hero"><div class="wrap"><p>Unable to load portfolio. Please refresh.</p></div></section>';
+        if (!DATA) $('#app').innerHTML = '<section class="hero"><div class="wrap"><p>Unable to load portfolio. Please refresh.</p></div></section>';
       });
   </script>
 </body>

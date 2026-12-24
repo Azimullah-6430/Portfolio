@@ -21,8 +21,11 @@ app.post('/api/login',limit({windowMs:9e5,limit:8,message:{error:'Too many attem
 app.post('/api/logout',(q,r)=>r.clearCookie('token',cookie).json({ok:true}));
 
 app.get('/api/portfolio',async(q,r)=>{
- const preview=q.query.preview&&user(q),s=await site(),out={site:preview?s.draft:s.live};
- for(const [k,M] of Object.entries(content))out[k]=await M.find(preview?{}:{published:true}).sort('order createdAt');
+ const preview=!!(q.query.preview&&user(q)),entries=Object.entries(content);
+ const [s,...lists]=await Promise.all([site(),...entries.map(([,M])=>M.find(preview?{}:{published:true}).sort('order createdAt').lean())]);
+ const out={site:preview?s.draft:s.live};
+ entries.forEach(([k],i)=>out[k]=lists[i]);
+ if(!preview)r.set('Cache-Control','public, max-age=30, stale-while-revalidate=300');
  r.json(out);});
 app.post('/api/contact',limit({windowMs:36e5,limit:5,message:{error:'Too many messages. Try again later.'}}),async(q,r)=>{
  const {name,email,subject,message}=q.body;await Message.create({name,email,subject,message});r.status(201).json({ok:true});});
@@ -51,6 +54,7 @@ admin.post('/:type',model,async(q,r)=>r.status(201).json(await content[q.params.
 admin.put('/:type/:id',model,async(q,r)=>r.json(await content[q.params.type].findByIdAndUpdate(q.params.id,q.body,{new:true,runValidators:true})));
 admin.delete('/:type/:id',model,async(q,r)=>{await content[q.params.type].findByIdAndDelete(q.params.id);r.json({ok:true});});
 
+app.get('/favicon.ico',(q,r)=>r.status(204).end());
 app.get('/admin/login',pub('admin.html'));
 app.get('/admin',(q,r)=>user(q)?pub('admin.html')(q,r):r.redirect('/admin/login'));
 app.get('/',pub('index.html'));
