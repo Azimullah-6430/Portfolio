@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Portfolio admin</title><link rel="stylesheet" href="/base.css">
+<style>.app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}aside{background:var(--deep);padding:20px}aside button{display:block;width:100%;text-align:left;border:0;background:none}aside .on{background:var(--mocha)}main{padding:32px;min-width:0;max-width:900px}.item{border-bottom:1px solid var(--silver);padding:14px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center}.item span{flex:1}.stats{display:flex;flex-wrap:wrap;gap:12px}.stats div{background:var(--lav);padding:16px 24px}#note{position:fixed;right:16px;bottom:16px;background:var(--lav2);padding:8px 16px}#note:empty{display:none}.login{max-width:360px;margin:15vh auto;padding:20px}@media(max-width:700px){.app{grid-template-columns:1fr}}</style></head>
+<body><div id="root"></div><div id="note" role="status"></div>
+<script>
+const $=s=>document.querySelector(s),root=$('#root'),note=t=>$('#note').textContent=t;
+const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n};
+async function api(u,method='GET',body){const file=body instanceof FormData;note('Working…');
+const r=await fetch('/api/'+u,{method,headers:body&&!file?{'Content-Type':'application/json'}:{},body:file?body:body&&JSON.stringify(body)});
+const d=await r.json().catch(()=>({}));if(r.status===401&&u!=='login')location.href='/admin/login';
+if(!r.ok){note(d.error||'Request failed');throw Error(d.error)}note('');return d}
+const F={projects:'title description:t problem:t solution:t technologies:l features:l github demo cover:f screenshots:m featured:b order:n published:b',skills:'name category order:n published:b',experiences:'title organisation period description:t order:n published:b',education:'institution degree department period score notes:t order:n published:b',achievements:'title kind issuer description:t order:n published:b',
+Profile:'name headline intro:t about:t photo:f status interests email github linkedin otherLink',Resume:'resume:p','Website Settings':'headline intro:t navLabels hidden theme footer'};
+function form(spec,data,save){const get={},f=el('form');
+for(const part of spec.split(' ')){const [k,t]=part.split(':');let i,extra='';
+if(t==='t'||t==='l'){i=el('textarea',{rows:4,value:t==='l'?(data[k]||[]).join('\n'):data[k]||''});get[k]=()=>t==='l'?i.value.split('\n').map(x=>x.trim()).filter(Boolean):i.value}
+else if(t==='b'){i=el('input',{type:'checkbox',checked:!!data[k]});get[k]=()=>i.checked}
+else if('fmp'.includes(t||'-')){let val=t==='m'?[...data[k]||[]]:data[k]||'';
+ const list=el('div'),show=()=>list.replaceChildren(...[val].flat().filter(Boolean).map((u,n)=>el('div',{},el('a',{href:u,target:'_blank',textContent:'Preview file '+(n+1)+' '}),el('button',{type:'button',className:'alt',textContent:'Remove',onclick:()=>{val=t==='m'?val.filter(x=>x!==u):'';show()}}))));
+ i=el('input',{type:'file',accept:t==='p'?'.pdf':'image/png,image/jpeg,image/webp',onchange:async()=>{const b=new FormData();b.append('file',i.files[0]);const {url}=await api('admin/upload','POST',b);val=t==='m'?[...val,url]:url;show()}});show();extra=list;get[k]=()=>val}
+else{i=el('input',{type:t==='n'?'number':'text',value:data[k]??''});get[k]=()=>i.value}
+const hint=t==='l'?' (one per line)':k==='hidden'?' (section names to hide)':k==='theme'?' (lavender or warm)':'';
+f.append(el('label',{},k+hint,i,extra))}
+f.append(el('button',{textContent:'Save'}));f.onsubmit=async v=>{v.preventDefault();await save(Object.fromEntries(Object.entries(get).map(([k,g])=>[k,g()])))};return f}
+async function view(name){const m=$('main'),title=el('h1',{textContent:name});
+document.querySelectorAll('aside button').forEach(b=>b.classList.toggle('on',b.textContent.toLowerCase()===name.toLowerCase()));
+if(name==='Overview'){const d=await api('admin/overview');m.replaceChildren(title,el('div',{className:'stats'},...['projects','published','drafts','skills','messages'].map(k=>el('div',{},el('h2',{textContent:d[k]}),k))),el('h3',{textContent:'Recent updates'}),...(d.recent.length?d.recent.map(x=>el('p',{textContent:`${x.name} (${x.type}), ${new Date(x.at).toLocaleString()}`})):[el('p',{textContent:'Nothing yet.'})]));}
+else if(['Profile','Resume','Website Settings'].includes(name)){const d=await api('admin/site');
+m.replaceChildren(title,el('p',{textContent:'Save keeps a draft. Preview it, then publish.'}),form(F[name],d,async b=>{await api('admin/site','PUT',b);note('Draft saved')}),el('p',{},el('a',{className:'btn alt',href:'/?preview=1',target:'_blank',textContent:'Preview'}),' ',el('button',{textContent:'Publish saved draft',onclick:async()=>{await api('admin/site/publish','POST');note('Published')}}),' ',el('button',{className:'alt',textContent:'Cancel changes',onclick:()=>view(name)})));}
+else if(name==='Messages'){const all=await api('admin/messages'),list=el('div'),q=el('input',{placeholder:'Search messages'}),sel=el('select',{},...['all','unread','read'].map(v=>el('option',{textContent:v})));
+const draw=()=>{const a=all.filter(x=>(x.name+x.email+x.subject+x.message).toLowerCase().includes(q.value.toLowerCase())&&(sel.value==='all'||x.read===(sel.value==='read')));
+list.replaceChildren(...(a.length?a.map(x=>el('div',{className:'item'},el('span',{},el('b',{textContent:(x.read?'':'● ')+x.subject}),el('div',{textContent:`${x.name}, ${x.email}, ${new Date(x.createdAt).toLocaleString()}`}),el('p',{textContent:x.message})),el('button',{textContent:x.read?'Mark unread':'Mark read',onclick:async()=>{x.read=(await api('admin/messages/'+x._id,'PATCH',{read:!x.read})).read;draw()}}),el('button',{className:'alt',textContent:'Delete',onclick:async()=>{if(!confirm('Delete this message?'))return;await api('admin/messages/'+x._id,'DELETE');view(name)}}))):[el('p',{textContent:'No messages found.'})]))};
+q.oninput=sel.onchange=draw;m.replaceChildren(title,q,sel,list);draw()}
+else{const items=await api('admin/'+name),edit=x=>m.replaceChildren(title,el('button',{className:'alt',textContent:'Cancel',onclick:()=>view(name)}),form(F[name],x,async b=>{await api('admin/'+name+(x._id?'/'+x._id:''),x._id?'PUT':'POST',b);await view(name);note('Saved')}));
+m.replaceChildren(title,el('button',{textContent:'Add new',onclick:()=>edit({})}),' ',el('a',{href:'/?preview=1',target:'_blank',textContent:'Preview with drafts'}),...(items.length?items.map(x=>el('div',{className:'item'},el('span',{textContent:(x.title||x.name||x.degree||x.institution)+(x.published?'':' (draft)')}),el('button',{textContent:'Edit',onclick:()=>edit(x)}),el('button',{className:'alt',textContent:'Delete',onclick:async()=>{if(!confirm('Delete this entry?'))return;await api('admin/'+name+'/'+x._id,'DELETE');view(name)}}))):[el('p',{textContent:'Nothing here yet.'})]))}}
+if(location.pathname==='/admin/login'){const e=el('input',{type:'email',required:true}),p=el('input',{type:'password',required:true});
+root.append(el('form',{className:'login',onsubmit:async v=>{v.preventDefault();await api('login','POST',{email:e.value,password:p.value});location.href='/admin'}},el('h1',{textContent:'Admin login'}),el('label',{},'Email',e),el('label',{},'Password',p),el('button',{textContent:'Log in'})))}
+else{const names=['Overview','Profile','projects','skills','experiences','education','achievements','Resume','Messages','Website Settings'];
+root.append(el('div',{className:'app'},el('aside',{},...names.map(n=>el('button',{textContent:n[0].toUpperCase()+n.slice(1),onclick:()=>view(n)})),el('button',{textContent:'Logout',onclick:async()=>{await api('logout','POST');location.href='/admin/login'}})),el('main')));
+document.querySelectorAll('aside button').forEach((b,i)=>b.dataset.n=names[i]);view('Overview')}
+</script></body></html>
