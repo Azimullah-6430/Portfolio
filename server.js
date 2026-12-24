@@ -1,11 +1,14 @@
 const express=require('express'),mongoose=require('mongoose'),jwt=require('jsonwebtoken'),bcrypt=require('bcryptjs'),cookies=require('cookie-parser'),limit=require('express-rate-limit'),multer=require('multer'),path=require('path');
 const {content,Site,Admin,File,Message}=require('./models');
 const {MONGODB_URI,JWT_SECRET,PORT=3000,NODE_ENV}=process.env;
-if(!MONGODB_URI||!JWT_SECRET||JWT_SECRET.length<32)throw Error('Set MONGODB_URI and a JWT_SECRET of 32+ characters');
 const app=express(),pub=f=>(q,r)=>r.sendFile(path.join(__dirname,'public',f));
-let dbReady;const ensureDb=()=>dbReady||(dbReady=mongoose.connect(MONGODB_URI).catch(e=>{dbReady=null;throw e;}));
+let dbReady;const ensureDb=()=>{
+ if(!MONGODB_URI)throw Error('Missing MONGODB_URI environment variable.');
+ if(!JWT_SECRET||JWT_SECRET.length<32)throw Error('Missing or short JWT_SECRET environment variable (32+ characters).');
+ return dbReady||(dbReady=mongoose.connect(MONGODB_URI,{serverSelectionTimeoutMS:8000}).catch(e=>{dbReady=null;throw e;}));
+};
 app.set('trust proxy',1);app.use(express.json({limit:'200kb'}),cookies());
-app.use('/api',async(q,r,n)=>{try{await ensureDb();n()}catch(e){n(e)}});
+app.use('/api',async(q,r,n)=>{try{await ensureDb();n()}catch(e){console.error('DB/Config error:',e.message);r.status(500).json({error:e.message||'Database connection failed.'})}});
 const user=q=>{try{return jwt.verify(q.cookies.token,JWT_SECRET)}catch{return null}};
 const auth=(q,r,n)=>user(q)?n():r.status(401).json({error:'Please log in again.'});
 const site=async()=>await Site.findOne()||Site.create({});
@@ -50,6 +53,7 @@ admin.delete('/:type/:id',model,async(q,r)=>{await content[q.params.type].findBy
 
 app.get('/admin/login',pub('admin.html'));
 app.get('/admin',(q,r)=>user(q)?pub('admin.html')(q,r):r.redirect('/admin/login'));
+app.get('/',pub('index.html'));
 app.use(express.static(path.join(__dirname,'public')));
 app.use((e,q,r,n)=>{const bad=e.name==='ValidationError'||e.name==='CastError'||e.name==='MulterError';if(!bad)console.error(e);r.status(bad?400:e.status||500).json({error:bad?'Please check the fields and file size.':'Something went wrong.'});});
 if(require.main===module)ensureDb().then(()=>app.listen(PORT,()=>console.log('http://localhost:'+PORT)));
